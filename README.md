@@ -8,9 +8,10 @@ The goal is to understand how a kernel module can hide files and processes from 
 ---
 
 ## What's in this repo so far?
-1. **Mapping kernel structures for forensics** — grabbing runtime symbols and struct offsets needed later by `The Memory Hunter` to parse raw RAM.
+1. **Mapping kernel structures for forensics** — grabbing runtime symbols and struct offsets needed by `The Memory Hunter` to parse raw RAM.
 2. **Hiding files (`phantom.ko`)** — hooking `getdents64` via `ftrace` to see how user-space tools like `ls` can be tricked.
-3. **Next up:** Hiding running processes (`DKOM`) and building the C++ memory scanner to detect both the syscall hook and hidden processes from a RAM dump.
+3. **Hiding running processes (`DKOM`)** — unlinking a target `task_struct` from the main `tasks` list using RCU so it vanishes from `ps` while staying active on the CPU.
+4. **Next up:** Building `The Memory Hunter` in C++ to parse a raw RAM dump and detect both the syscall hook and hidden processes.
 
 ---
 
