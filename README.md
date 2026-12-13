@@ -97,3 +97,45 @@ ls
 ```
 
 ![Its work](docs/images/ls.png)
+
+
+---
+
+## Step 3: Hiding Processes via RCU-Safe DKOM
+
+Hiding files from `ls` only tricks directory reads. To hide a running process from `ps` and `top`, I used **DKOM (Direct Kernel Object Manipulation)** to unlink the target `task_struct` from the kernel's main doubly-linked process list (`tasks` at offset `2256`), while also filtering its PID folder (`/proc/<pid>`) inside my `getdents64` hook.
+
+### 1. Unlinking Without Crashing the Kernel (`RCU`)
+Because other CPU cores might be reading the `tasks` list at the exact same moment, modifying pointers directly causes a Kernel Panic. Instead, I used RCU (Read-Copy-Update) helpers:
+1. Located the target `task_struct` via `pid_task(find_vpid(target_pid), PIDTYPE_PID)`.
+2. Locked RCU (`rcu_read_lock()`), unlinked `task->tasks` using `list_del_rcu(&task->tasks)`, and pointed the node back to itself with `INIT_LIST_HEAD(&task->tasks)` so `rmmod` or process exit won't dereference stale pointers.
+3. Left `children` (`2496`), `sibling` (`2512`), and the CPU scheduler untouched — so the process keeps running normally on the CPU.
+
+```c
+rcu_read_lock();
+task = pid_task(find_vpid(target_pid), PIDTYPE_PID);
+if (task) {
+    list_del_rcu(&task->tasks);
+    INIT_LIST_HEAD(&task->tasks);
+}
+rcu_read_unlock();
+```
+(Full implementation in phantom.c)
+
+
+### 2. Testing Process Hiding (`dummy_proc`)
+I started a background test process (`dummy_proc`, PID `132747` ,source in `phantom\dummy_proc.c`), loaded `phantom.ko` with `target_pid=132747`, and verified that `ps` no longer shows it even though it is still running:
+
+```bash
+# 1. Start a dummy process and grab its PID
+./dummy_proc &
+# PID: 132747
+
+# 2. Load the module targeting that PID
+sudo insmod phantom.ko target_pid=132747
+
+# 3. Verify it disappears from ps
+ps
+```
+
+![Its work](docs/images/ps.png)
